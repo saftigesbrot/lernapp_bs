@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entwurfsprinzipien – 3D Lernapp</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --glass: rgba(14, 10, 34, .58); --line: rgba(255,255,255,.14); --c: #9b6bff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #07051a; color: #fff; font-family: "Space Grotesk", system-ui, sans-serif; }
+  #gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; touch-action: none; }
+  #boot { position: fixed; inset: 0; display: grid; place-items: center; font-size: 1.2rem; opacity: .8; }
+  .ui { position: fixed; inset: 0; pointer-events: none; }
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 1.2rem; gap: 1rem; }
+  .screen[hidden] { display: none; }
+  button, .panel, .tile { pointer-events: auto; }
+  button { font: inherit; color: #fff; cursor: pointer; border: 1px solid var(--line); border-radius: 14px; padding: .7em 1.2em; background: rgba(255,255,255,.08); backdrop-filter: blur(8px); transition: transform .15s, box-shadow .2s, background .2s, opacity .2s; }
+  button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 0 24px color-mix(in srgb, var(--c) 60%, transparent); }
+  button:disabled { opacity: .35; cursor: default; }
+  .primary { background: linear-gradient(135deg, var(--c), color-mix(in srgb, var(--c) 50%, #fff)); border: 0; font-weight: 700; color: #120a24; }
+  code { background: rgba(255,255,255,.12); padding: .05em .35em; border-radius: 6px; font-size: .92em; }
+
+  .bar { display: flex; justify-content: space-between; align-items: center; width: 100%; max-width: 1100px; margin: 0 auto; }
+  .bar h2 { margin: 0; font-size: 1.5rem; letter-spacing: .02em; text-shadow: 0 0 20px var(--c); }
+  .bar h2 span { font-weight: 400; opacity: .7; margin-left: .4em; }
+  .panel { margin: auto auto 0; width: min(780px, 100%); max-height: 58vh; overflow: auto; background: var(--glass); backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4); border: 1px solid var(--line); border-radius: 24px; padding: 1.1rem 1.3rem; box-shadow: 0 20px 60px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.12); }
+  .panel:empty { display: none; }
+  .hint { opacity: .65; font-size: .9rem; margin: .4rem 0 0; text-align: center; }
+  .q { font-size: 1.2rem; font-weight: 600; margin: .3rem 0 .5rem; line-height: 1.35; }
+  .stats { display: flex; justify-content: space-between; font-weight: 600; opacity: .9; }
+  .opt { display: flex; gap: .7em; align-items: center; width: 100%; text-align: left; margin-top: .55rem; border-left: 5px solid var(--c); }
+  .opt::before { content: ""; flex: none; width: .8em; height: .8em; border-radius: 50%; background: var(--c); box-shadow: 0 0 12px var(--c); }
+  .fb { margin-top: .9rem; padding: .9rem 1.1rem; border-radius: 16px; background: rgba(255,255,255,.07); border-left: 5px solid; line-height: 1.45; animation: pop .35s cubic-bezier(.3,1.6,.5,1); }
+  .fb.ok { border-color: #3dffa0; --c: #3dffa0; } .fb.bad { border-color: #ff4d6d; --c: #ff4d6d; }
+  .fb b { display: block; margin-bottom: .25rem; font-size: 1.05rem; }
+  .fb button { display: block; margin-top: .7rem; }
+  @keyframes pop { from { transform: scale(.92); opacity: 0; } }
+  .end { text-align: center; padding: .6rem; animation: pop .5s cubic-bezier(.3,1.6,.5,1); }
+  .end .big { font-size: 4rem; margin: 0; filter: drop-shadow(0 0 20px var(--c)); }
+  .end h2 { margin: .3rem 0; } .end button { margin: .4rem; }
+
+  /* Home */
+  .hero { text-align: center; margin-top: 3vh; }
+  .hero h1 { margin: 0; font-size: clamp(2.2rem, 6vw, 4.2rem); line-height: 1; background: linear-gradient(90deg, #ff3d8b, #ffb84d, #3de0ff, #b06bff); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 30px rgba(176,107,255,.45)); }
+  .hero p { opacity: .7; margin: .6rem 0 0; font-size: 1.1rem; }
+  .tiles { margin: auto auto 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; width: min(1100px, 100%); }
+  @media (max-width: 760px) { .tiles { grid-template-columns: 1fr 1fr; } }
+  .tile { text-align: left; display: flex; flex-direction: column; gap: .25rem; padding: 1.1rem 1.2rem; background: var(--glass); backdrop-filter: blur(14px); border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: 20px; }
+  .tile b { font-size: 1.5rem; color: var(--c); text-shadow: 0 0 18px var(--c); }
+  .tile small { opacity: .75; } .tile em { font-style: normal; font-size: .85rem; opacity: .9; min-height: 1.2em; }
+
+  /* KISS */
+  .swipe { display: flex; justify-content: space-between; align-items: center; }
+  .round { width: 72px; height: 72px; border-radius: 50%; font-size: 1.9rem; padding: 0; }
+  .round.n { --c: #ff4d6d; color: #ff4d6d; } .round.y { --c: #3dffa0; color: #3dffa0; }
+  .meta { text-align: center; opacity: .85; } .meta b { font-size: 1.6rem; color: var(--c); }
+
+  /* YAGNI */
+  .chips { display: flex; flex-wrap: wrap; gap: .5rem; margin: .8rem 0; }
+  .chip { --c: #3de0ff; font-size: .92rem; padding: .5em .9em; border-radius: 999px; }
+  .chip.in { background: color-mix(in srgb, var(--c) 30%, transparent); border-color: var(--c); box-shadow: 0 0 16px color-mix(in srgb, var(--c) 50%, transparent); }
+  .chip.in::before { content: "🧳 "; }
+  .chip.ok { border-color: #3dffa0; background: rgba(61,255,160,.2); } .chip.bad { border-color: #ff4d6d; background: rgba(255,77,109,.25); } .chip.miss { border-color: #ffcf3d; background: rgba(255,207,61,.2); }
+  .chip small { display: block; opacity: .8; font-size: .78rem; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+  .row button { white-space: nowrap; }
+
+  /* SOLID */
+  .letters { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .5rem; margin-top: .8rem; }
+  .letters button { padding: .5em .2em; border-bottom: 4px solid var(--c); }
+  .letters b { display: block; font-size: 1.6rem; color: var(--c); text-shadow: 0 0 14px var(--c); }
+  .letters small { font-size: .72rem; opacity: .75; display: block; overflow-wrap: anywhere; hyphens: auto; }
+  @media (min-aspect-ratio: 6/5) and (min-width: 900px) {
+    .panel { position: absolute; right: 1.2rem; top: 5.2rem; width: min(440px, 38vw); max-height: calc(100vh - 6.4rem); margin: 0; }
+  }
+  @media (max-width: 520px) {
+    .screen { padding: .8rem; } .panel { padding: .9rem 1rem; font-size: .92rem; } .q { font-size: 1.05rem; }
+    .bar h2 { font-size: 1.2rem; } .chip { font-size: .8rem; padding: .4em .75em; } .chips { gap: .35rem; margin: .6rem 0; }
+    .round { width: 60px; height: 60px; } .letters { gap: .3rem; } .letters small { font-size: .6rem; } .opt { padding: .6em .9em; }
+  }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="boot">Lade 3D-Welt … (braucht Internet für three.js)</div>
+
+<main class="ui">
+  <section id="home" class="screen" hidden>
+    <div class="hero"><h1>Entwurfsprinzipien</h1><p>Vier Prinzipien. Vier Welten. Klick auf eine!</p></div>
+    <div class="tiles">
+      <button class="tile" data-go="kiss" data-i="0" style="--c:#ff3d8b"><b>KISS</b><small>Keep It Simple, Stupid – swipe dich zum Match.</small><em data-done="kiss"></em></button>
+      <button class="tile" data-go="dry" data-i="1" style="--c:#ffb84d"><b>DRY</b><small>Don't Repeat Yourself – reite durch die Wüste zur Oase.</small><em data-done="dry"></em></button>
+      <button class="tile" data-go="yagni" data-i="2" style="--c:#3de0ff"><b>YAGNI</b><small>You Aren't Gonna Need It – pack nur das Nötige.</small><em data-done="yagni"></em></button>
+      <button class="tile" data-go="solid" data-i="3" style="--c:#b06bff"><b>SOLID</b><small>Fünf Säulen – errichte den Tempel.</small><em data-done="solid"></em></button>
+    </div>
+  </section>
+  <section id="kiss" class="screen" hidden style="--c:#ff3d8b">
+    <header class="bar"><h2>KISS<span>Match</span></h2><button class="back" data-go="home">← Welten</button></header>
+    <div class="panel stage"></div>
+  </section>
+  <section id="dry" class="screen" hidden style="--c:#ffb84d">
+    <header class="bar"><h2>DRY<span>Wüste</span></h2><button class="back" data-go="home">← Welten</button></header>
+    <div class="panel stage"></div>
+  </section>
+  <section id="yagni" class="screen" hidden style="--c:#3de0ff">
+    <header class="bar"><h2>YAGNI<span>Koffer</span></h2><button class="back" data-go="home">← Welten</button></header>
+    <div class="panel stage"></div>
+  </section>
+  <section id="solid" class="screen" hidden style="--c:#b06bff">
+    <header class="bar"><h2>SOLID<span>Tempel</span></h2><button class="back" data-go="home">← Welten</button></header>
+    <div class="panel stage"></div>
+  </section>
+</main>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+
+// ================= Inhalte =================
+const KISS = [
+  { t: "Wenn zwei Lösungen das Problem lösen, ist die einfachere vorzuziehen.", ok: true, why: "Genau das ist der Kern von KISS: unnötige Komplexität vermeiden." },
+  { t: "KISS heißt: Code so kurz wie möglich – auch wenn er dadurch unlesbar wird.", ok: false, why: "Einfach ≠ kurz. Lesbarkeit und Verständlichkeit sind das Ziel, nicht minimale Zeichenzahl." },
+  { t: "Eine Funktion sollte möglichst nur eine Sache tun.", ok: true, why: "Kleine, fokussierte Funktionen sind leichter zu verstehen, zu testen und wiederzuverwenden." },
+  { t: "KISS steht für „Keep It Simple, Stupid“.", ok: true, why: "Richtig – manchmal auch freundlicher „Keep It Short and Simple“." },
+  { t: "Fünffach verschachtelte Ternary-Operatoren sind KISS-konform, weil sie Zeilen sparen.", ok: false, why: "Verschachtelte Ternaries sind schwer zu lesen. Ein simples if/else ist hier die einfachere Lösung." },
+  { t: "Aussagekräftige Variablennamen unterstützen KISS.", ok: true, why: "Gute Namen machen Code selbsterklärend – das reduziert die mentale Last." },
+  { t: "Komplexität ist okay, wenn das Problem sie wirklich erfordert.", ok: true, why: "KISS bekämpft unnötige (zufällige) Komplexität – nicht die essentielle Komplexität des Problems." },
+  { t: "Ein selbstgeschriebener Sortieralgorithmus ist meist besser als der der Standardbibliothek.", ok: false, why: "Die Standardbibliothek ist getestet und bekannt. Das Rad neu zu erfinden erhöht die Komplexität." },
+  { t: "Einfacher Code ist leichter zu testen und zu warten.", ok: true, why: "Weniger Pfade, weniger Überraschungen – Wartung und Tests werden billiger." },
+  { t: "Man sollte Design-Patterns möglichst überall einsetzen, das macht Code einfacher.", ok: false, why: "Patterns sind Werkzeuge für konkrete Probleme. Überall eingesetzt erzeugen sie unnötige Indirektion." },
+];
+const DRY = [
+  { q: "Wofür steht DRY?", a: ["Don't Repeat Yourself", "Do Repeat Yourself", "Define Requirements Yearly"], why: "DRY = Don't Repeat Yourself (Hunt & Thomas, „The Pragmatic Programmer“)." },
+  { q: "Laut DRY sollte jedes Stück Wissen im System …", a: ["eine einzige, eindeutige Repräsentation haben", "mindestens zweimal vorkommen (als Backup)", "nur in der Dokumentation stehen"], why: "Single Source of Truth: Jedes Wissen hat genau einen maßgeblichen Ort." },
+  { q: "Dieselbe E-Mail-Validierung steht in vier Controllern. Was tust du?", a: ["In eine gemeinsame Funktion auslagern", "Einen Kommentar „auch in den anderen 3 ändern!“ schreiben", "So lassen – Copy-Paste ist schneller"], why: "Gemeinsame Logik gehört an einen Ort. Ändert sich die Regel, änderst du sie nur einmal." },
+  { q: "Der MwSt-Satz 0.19 steht als Zahl an 12 Stellen im Code.", a: ["Eine Konstante MWST_SATZ einführen", "Bei Änderung per Suchen & Ersetzen anpassen", "Jede Stelle mit einem Kommentar versehen"], why: "Magic Numbers sind duplizierte Wissensstücke. Eine benannte Konstante ist die eine Wahrheit." },
+  { q: "Was ist die größte Gefahr von dupliziertem Code?", a: ["Änderungen werden an einer Stelle vergessen → Inkonsistenz", "Das Programm wird langsamer", "Der Compiler bricht ab"], why: "Duplikate laufen auseinander – irgendwann verhält sich das System an verschiedenen Stellen unterschiedlich." },
+  { q: "Zwei Codestellen sehen gleich aus, ändern sich aber aus völlig verschiedenen Gründen.", a: ["Getrennt lassen – das ist nur zufällige Ähnlichkeit", "Sofort zusammenlegen", "Eine davon löschen"], why: "DRY betrifft Wissen, nicht Zeichenfolgen. Zufällig gleicher Code darf getrennt bleiben." },
+  { q: "Die „Rule of Three“ besagt …", a: ["Erst beim dritten Vorkommen abstrahieren", "Jede Funktion braucht drei Tests", "Maximal drei Parameter pro Methode"], why: "Zweimal ist Zufall, dreimal ist ein Muster – dann lohnt sich die Abstraktion." },
+  { q: "Wie nennt man das Gegenteil von DRY scherzhaft?", a: ["WET – Write Everything Twice", "MOIST – Make Often Identical Similar Things", "SOAP – Some Other Annoying Principle"], why: "WET: „Write Everything Twice“ oder „We Enjoy Typing“. 💦" },
+];
+const YAGNI = [
+  { title: "🏖️ Reise 1: Todo-App", req: "Der Kunde will: Aufgaben <b>anlegen</b>, <b>abhaken</b> und <b>löschen</b>. Mehr nicht.",
+    items: [["Aufgabe anlegen", 1], ["Aufgabe abhaken", 1], ["Aufgabe löschen", 1], ["Tests für die Kernfunktionen", 1],
+      ["Mehrsprachigkeit (30 Sprachen)", 0, "Niemand hat danach gefragt."], ["Plugin-System", 0, "Spekulative Erweiterbarkeit."],
+      ["Blockchain-Synchronisation", 0, "Buzzword, kein Bedarf."], ["Abstrakte TaskFactoryFactory", 0, "Abstraktion ohne zweite Implementierung."]] },
+  { title: "🏔️ Reise 2: Kontaktformular", req: "Benötigt: Name, E-Mail und Nachricht eingeben und an den Support <b>senden</b>.",
+    items: [["Eingabefelder Name/E-Mail/Nachricht", 1], ["E-Mail-Validierung", 1], ["Versand an Support-Adresse", 1], ["Fehlermeldung bei leeren Feldern", 1],
+      ["KI-Chatbot", 0, "Nicht gefordert."], ["Generisches Formular-Framework", 0, "Ein Formular ≠ Framework."],
+      ["Datei-Upload „für später“", 0, "„Später“ ist kein Requirement."], ["Datenbank-Adapter für 5 DBs", 0, "Es gibt gar keine DB-Anforderung."]] },
+  { title: "🎒 Reise 3: Wissens-Rucksack", req: "Pack nur die Aussagen ein, die zu <b>YAGNI</b> passen.",
+    items: [["Features erst bauen, wenn sie gebraucht werden", 1], ["YAGNI = You Aren't Gonna Need It", 1], ["Unnötiger Code muss trotzdem gewartet werden", 1], ["Später refactoren ist billiger als heute spekulieren", 1],
+      ["Lieber jetzt alles einbauen – später ist keine Zeit", 0, "Genau das Gegenteil von YAGNI."], ["Je mehr Konfigurationsoptionen, desto besser", 0, "Jede Option ist Code, der getestet werden muss."],
+      ["YAGNI verbietet Tests", 0, "Tests sichern die aktuellen Anforderungen ab."], ["YAGNI heißt: niemals planen", 0, "Planen ja – nur nicht auf Vorrat implementieren."]] },
+];
+const SOLID_INFO = {
+  S: ["Single Responsibility", "Eine Klasse hat nur einen Grund, sich zu ändern."],
+  O: ["Open/Closed", "Offen für Erweiterung, geschlossen für Änderung."],
+  L: ["Liskov Substitution", "Unterklassen müssen sich wie ihre Basisklasse verhalten."],
+  I: ["Interface Segregation", "Lieber viele kleine als ein fettes Interface."],
+  D: ["Dependency Inversion", "Von Abstraktionen abhängen, nicht von Konkretionen."],
+};
+const SOLID = [
+  ["S", "Die Klasse `User` speichert sich selbst in der DB, verschickt E-Mails und rendert ihr eigenes HTML."],
+  ["S", "Ändern sich Rechnungslayout <i>und</i> Steuerberechnung, muss man jedes Mal dieselbe Klasse `Invoice` anfassen."],
+  ["O", "Für jede neue Zahlungsart muss das riesige `switch` in `PaymentService` erweitert werden."],
+  ["O", "Neue Rabattarten sollen hinzukommen können, ohne bestehenden, getesteten Code zu ändern. Welches Prinzip?"],
+  ["L", "`Quadrat extends Rechteck` – `setWidth()` ändert plötzlich auch die Höhe, und Tests für Rechtecke schlagen fehl."],
+  ["L", "`ReadOnlyList` erbt von `List`, wirft bei `add()` aber eine Exception."],
+  ["I", "Die Klasse `EinfacherDrucker` muss `fax()`, `scan()` und `heften()` implementieren – obwohl sie nur drucken kann."],
+  ["I", "Das Interface `IWorker` hat 15 Methoden; die meisten Klassen brauchen davon nur 2."],
+  ["D", "`OrderService` erzeugt intern `new MySqlDatabase()` und lässt sich deshalb kaum testen."],
+  ["D", "Die Geschäftslogik hängt direkt von der konkreten Klasse `FileLogger` statt von einem `Logger`-Interface ab."],
+];
+const LET = Object.keys(SOLID_INFO);
+const LCOL = { S: "#ff4d8d", O: "#ffb84d", L: "#4dffb8", I: "#4dc3ff", D: "#b06bff" };
+const ORB = ["#ffcf3d", "#3de0ff", "#ff5ec4"];
+
+// ================= Helfer =================
+const $ = (s, r = document) => r.querySelector(s);
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const fmt = s => s.replace(/`([^`]+)`/g, "<code>$1</code>");
+const rand = (a, b) => a + Math.random() * (b - a);
+const { damp, clamp, smoothstep } = THREE.MathUtils;
+const best = JSON.parse(localStorage.getItem("ep-best") || "{}");
+const FONT = "'Space Grotesk', system-ui, sans-serif";
+await Promise.race([document.fonts.load(`600 56px ${FONT}`), new Promise(r => setTimeout(r, 1500))]);
+
+// ================= Engine =================
+const canvas = $("#gl");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 600);
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(new THREE.Scene(), camera);
+composer.addPass(renderPass);
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.75, 0.55, 1.0));
+composer.addPass(new OutputPass());
+const resize = () => { renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+addEventListener("resize", resize); resize();
+const fit = () => Math.max(1, 1 / camera.aspect); // Hochformat → Kamera weiter weg
+// Hochformat: Szene in die freie Fläche zwischen Kopfzeile und Panel schieben
+const view = { x: 0, y: 0, snap: true };
+function frameView(dt) {
+  let x = 0, y = 0;
+  const scr = $(".screen:not([hidden])"), top = scr?.querySelector(".bar, .hero"), bot = scr?.querySelector(".panel, .tiles");
+  if (bot?.offsetHeight) {
+    const r = bot.getBoundingClientRect();
+    if (r.left > innerWidth / 2) x = (innerWidth - r.left) / 2; // Seitenpanel → Szene nach links
+    else if (camera.aspect < 1) y = (innerHeight - r.top - (top ? top.getBoundingClientRect().bottom : 0)) / 2; // Hochformat → Szene nach oben
+  }
+  const k = view.snap ? 1 : 1 - Math.exp(-6 * dt); view.snap = false; // neue Welt: sofort einrasten, sonst sanft nachführen
+  view.x += (x - view.x) * k; view.y += (y - view.y) * k;
+  camera.setViewOffset(innerWidth, innerHeight, view.x, view.y, innerWidth, innerHeight);
+}
+
+let world = null;
+const fx = []; // laufende Effekte: fn(dt) → false = fertig
+function setWorld(w) {
+  if (world) world.scene.traverse(o => { o.geometry?.dispose(); [].concat(o.material || []).forEach(m => { m.map?.dispose(); m.dispose(); }); });
+  world?.scene.background?.dispose?.();
+  fx.length = 0; view.snap = true; world = w; renderPass.scene = w.scene; canvas.style.cursor = "";
+}
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  world?.update(dt, t);
+  frameView(dt);
+  for (let i = fx.length; i--;) if (!fx[i](dt, t)) fx.splice(i, 1);
+  composer.render();
+});
+
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+const pick = (e, objs) => { ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); return ray.intersectObjects(objs, true)[0]; };
+let downAt = [0, 0];
+canvas.addEventListener("pointerdown", e => { canvas.setPointerCapture(e.pointerId); downAt = [e.clientX, e.clientY]; world?.onDown?.(e); });
+canvas.addEventListener("pointermove", e => world?.onMove?.(e));
+canvas.addEventListener("pointerup", e => { world?.onUp?.(e); if (Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 6) world?.onClick?.(e); });
+addEventListener("keydown", e => world?.onKey?.(e));
+
+// ================= 3D-Bausteine =================
+function gradTex(...stops) {
+  const c = Object.assign(document.createElement("canvas"), { width: 2, height: 512 }), x = c.getContext("2d");
+  const g = x.createLinearGradient(0, 0, 0, 512);
+  stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s));
+  x.fillStyle = g; x.fillRect(0, 0, 2, 512);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const scene = (...stops) => { const s = new THREE.Scene(); s.background = gradTex(...stops); return s; };
+const glow = (hex, k = 2.5) => new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k) });
+const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .8, ...o });
+function mesh(geo, mat, parent, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent?.add(m); return m;
+}
+function lights(s, sky, ground, hemiI, sunColor, sunI, pos) {
+  s.add(new THREE.HemisphereLight(sky, ground, hemiI));
+  const d = new THREE.DirectionalLight(sunColor, sunI); d.position.set(...pos); d.castShadow = true;
+  d.shadow.mapSize.set(2048, 2048); Object.assign(d.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 150 });
+  s.add(d, d.target); return d;
+}
+function stars(s, n = 1500, r = 160) {
+  const p = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const v = new THREE.Vector3().randomDirection().multiplyScalar(r * rand(.6, 1)); v.y = Math.abs(v.y) - 10; p.set([v.x, v.y, v.z], i * 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(p, 3));
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: new THREE.Color(2.2, 2.2, 2.6), size: .35, fog: false }));
+  s.add(pts); return pts;
+}
+const dotGeo = new THREE.SphereGeometry(.08, 8, 6);
+function burst(s, pos, color, n = 40, speed = 5, geo = dotGeo) {
+  const m = glow(color, 1.8);
+  for (let i = 0; i < n; i++) {
+    const o = new THREE.Mesh(geo, m), v = new THREE.Vector3().randomDirection().multiplyScalar(speed * rand(.4, 1));
+    v.y = Math.abs(v.y) + 1; o.position.copy(pos); s.add(o);
+    let life = rand(1, 1.6);
+    fx.push(dt => { v.y -= 6 * dt; o.position.addScaledVector(v, dt); o.rotation.x += dt * 4; life -= dt; o.scale.setScalar(Math.max(0, life)); if (life > 0) return true; s.remove(o); });
+  }
+}
+function wrap(x, text, max) {
+  const lines = []; let line = "";
+  for (const w of text.split(" ")) { const t = line ? line + " " + w : w; if (x.measureText(t).width > max && line) { lines.push(line); line = w; } else line = t; }
+  return [...lines, line];
+}
+function canvasTex(w, h, draw) {
+  const c = Object.assign(document.createElement("canvas"), { width: w, height: h }); draw(c.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t;
+}
+
+function heartGeo(scale = .06) {
+  const s = new THREE.Shape();
+  s.moveTo(5, 5); s.bezierCurveTo(5, 5, 4, 0, 0, 0); s.bezierCurveTo(-6, 0, -6, 7, -6, 7); s.bezierCurveTo(-6, 11, -3, 15.4, 5, 19);
+  s.bezierCurveTo(12, 15.4, 16, 11, 16, 7); s.bezierCurveTo(16, 7, 16, 0, 10, 0); s.bezierCurveTo(7, 0, 5, 5, 5, 5);
+  const g = new THREE.ExtrudeGeometry(s, { depth: 4, bevelEnabled: true, bevelSize: 1.5, bevelThickness: 1.5, bevelSegments: 5, curveSegments: 24 });
+  return g.center().rotateZ(Math.PI).scale(scale, scale, scale);
+}
+function camel() {
+  const g = new THREE.Group(), m = std(0xc98f55, { flatShading: true }), dark = std(0x3b2414);
+  mesh(new RoundedBoxGeometry(1.7, .75, .75, 2, .2), m, g, 0, 1.45, 0);
+  mesh(new THREE.SphereGeometry(.4, 8, 6), m, g, -.38, 1.9, 0);
+  mesh(new THREE.SphereGeometry(.36, 8, 6), m, g, .35, 1.86, 0);
+  mesh(new THREE.BoxGeometry(.28, 1, .28), m, g, 1, 1.95, 0).rotation.z = -.55;
+  mesh(new RoundedBoxGeometry(.6, .32, .32, 2, .1), m, g, 1.35, 2.42, 0);
+  [-.1, .1].forEach(z => mesh(new THREE.SphereGeometry(.05, 6, 4), dark, g, 1.5, 2.5, z * 1.6));
+  const legs = [[-.65, -.24], [-.65, .24], [.65, -.24], [.65, .24]].map(([x, z]) => {
+    const p = new THREE.Group(); p.position.set(x, 1.15, z); mesh(new THREE.BoxGeometry(.17, 1.15, .17), m, p, 0, -.57, 0); g.add(p); return p;
+  });
+  g.userData.legs = legs; return g;
+}
+function palm(trunkMat = std(0x8b5a2b, { flatShading: true }), leafMat = std(0x2e9b45, { flatShading: true })) {
+  const g = new THREE.Group(), h = rand(2.6, 3.6);
+  mesh(new THREE.CylinderGeometry(.12, .22, h, 6).translate(0, h / 2, 0), trunkMat, g).rotation.z = rand(-.15, .15);
+  for (let i = 0; i < 7; i++) {
+    const p = new THREE.Group(); p.position.y = h; p.rotation.y = i / 7 * Math.PI * 2; g.add(p);
+    mesh(new THREE.ConeGeometry(.32, 2, 4).translate(0, 1, 0).scale(1, 1, .3), leafMat, p).rotation.z = -rand(1.8, 2.2);
+  }
+  return g;
+}
+function cactus() {
+  const g = new THREE.Group(), m = std(0x3f8f4a, { flatShading: true }), s = rand(.7, 1.4);
+  mesh(new THREE.CylinderGeometry(.25, .3, 2.2, 7), m, g, 0, 1.1, 0);
+  [-1, 1].forEach(d => { mesh(new THREE.CylinderGeometry(.13, .13, .4, 6).rotateZ(Math.PI / 2), m, g, d * .35, 1.05, 0); mesh(new THREE.CylinderGeometry(.13, .13, .7, 6), m, g, d * .55, 1.35 + d * .1, 0); });
+  g.scale.setScalar(s); return g;
+}
+function suitcase() {
+  const g = new THREE.Group(), shell = std(0xff5a36, { roughness: .35, metalness: .15 }), metal = std(0xffd27a, { metalness: 1, roughness: .25 });
+  const W = 3, D = 2, H = .8, T = .08;
+  mesh(new THREE.BoxGeometry(W, T, D), shell, g, 0, T / 2, 0);
+  mesh(new THREE.BoxGeometry(W - 2 * T, .01, D - 2 * T), std(0x2a1f4d), g, 0, T + .005, 0);
+  mesh(new THREE.BoxGeometry(W, H, T), shell, g, 0, H / 2, -D / 2 + T / 2);
+  mesh(new THREE.BoxGeometry(W, H, T), shell, g, 0, H / 2, D / 2 - T / 2);
+  mesh(new THREE.BoxGeometry(T, H, D), shell, g, -W / 2 + T / 2, H / 2, 0);
+  mesh(new THREE.BoxGeometry(T, H, D), shell, g, W / 2 - T / 2, H / 2, 0);
+  [-.8, .8].forEach(x => mesh(new THREE.BoxGeometry(.25, .18, .06), metal, g, x, H - .12, D / 2 + .02));
+  mesh(new THREE.TorusGeometry(.28, .05, 8, 20, Math.PI).rotateX(Math.PI / 2), metal, g, 0, H * .5, D / 2);
+  const lid = new THREE.Group(); lid.position.set(0, H, -D / 2); g.add(lid);
+  mesh(new RoundedBoxGeometry(W, .3, D, 3, .1), shell, lid, 0, .15, D / 2);
+  [-.75, .75].forEach(x => mesh(new THREE.BoxGeometry(.14, .32, D + .02), std(0x7a1d10), lid, x, .15, D / 2));
+  return { group: g, lid };
+}
+function temple() {
+  const g = new THREE.Group(), marble = std(0xf4f0ea, { roughness: .45 });
+  [[12, 5], [11.2, 4.4], [10.4, 3.8]].forEach(([w, d], i) => mesh(new THREE.BoxGeometry(w, .3, d), marble, g, 0, .15 + i * .3, 0));
+  const cols = LET.map((k, i) => {
+    const x = -4 + i * 2;
+    mesh(new THREE.BoxGeometry(1, .2, 1), marble, g, x, 1, 0);
+    const shaft = mesh(new THREE.CylinderGeometry(.36, .42, 4, 16).translate(0, 2, 0), marble.clone({}), g, x, 1.1, 0);
+    shaft.material.flatShading = true;
+    const cap = mesh(new THREE.BoxGeometry(1.1, .25, 1.1), marble, g, x, 1.1, 0);
+    return { k, x, shaft, cap, h: 0, tH: 0, shake: 0, flash: 0 };
+  });
+  const roof = new THREE.Group();
+  mesh(new THREE.BoxGeometry(10.8, .55, 1.8), marble, roof);
+  const tri = new THREE.Shape([new THREE.Vector2(-5.6, 0), new THREE.Vector2(5.6, 0), new THREE.Vector2(0, 1.7)]);
+  mesh(new THREE.ExtrudeGeometry(tri, { depth: 1.6, bevelEnabled: false }).translate(0, 0, -.8), marble, roof, 0, .27, 0);
+  roof.userData.y0 = 5.63; roof.position.y = 24; g.add(roof);
+  return { group: g, cols, roof, done: false };
+}
+function tickTemple(T, dt, t) {
+  for (const c of T.cols) {
+    c.h = damp(c.h, c.tH, 3.5, dt); c.shake = damp(c.shake, 0, 4, dt); c.flash = damp(c.flash, 0, 3, dt);
+    const s = Math.max(.02, c.h), off = Math.sin(t * 55) * c.shake * .15;
+    c.shaft.scale.y = s; c.cap.position.y = 1.1 + 4 * s + .125;
+    c.shaft.position.x = c.cap.position.x = c.x + off;
+    c.shaft.material.emissiveIntensity = c.flash;
+  }
+  T.roof.position.y = damp(T.roof.position.y, T.done ? T.roof.userData.y0 : 24, 2.2, dt);
+}
+
+// ================= UI-Helfer =================
+function feedback(st, ok, title, text, next, label = "Weiter →") {
+  const d = document.createElement("div");
+  d.className = "fb " + (ok ? "ok" : "bad");
+  d.innerHTML = `<b>${title}</b><span>${fmt(text)}</span><button class="primary">${label}</button>`;
+  st.append(d); st.scrollTop = st.scrollHeight;
+  const b = $("button", d); b.onclick = () => { d.remove(); next(); }; b.focus();
+}
+function finish(st, game, score, total, emoji, msg) {
+  best[game] = Math.max(best[game] || 0, Math.round(score / total * 100));
+  localStorage.setItem("ep-best", JSON.stringify(best));
+  st.innerHTML = `<div class="end"><p class="big">${emoji}</p><h2>${msg}</h2><p>${score} von ${total} Punkten · ${Math.round(score / total * 100)}%</p>
+    <button class="primary" data-go="${game}">Nochmal</button><button data-go="home">Zur Übersicht</button></div>`;
+}
+function go(id) {
+  document.querySelectorAll(".screen").forEach(s => s.hidden = s.id !== id);
+  const st = $(`#${id} .stage`); if (st) st.innerHTML = "";
+  games[id](st);
+}
+document.addEventListener("click", e => { const t = e.target.closest("[data-go]"); if (t) go(t.dataset.go); });
+let homeHover = -1;
+document.querySelectorAll(".tile").forEach(t => { t.onmouseenter = () => homeHover = +t.dataset.i; t.onmouseleave = () => homeHover = -1; });
+
+// ================= Welten =================
+const games = {
+  // ---------- Übersicht ----------
+  home() {
+    homeHover = -1; // sonst bleibt das zuletzt geklickte Objekt vergrößert
+    document.querySelectorAll("[data-done]").forEach(e => { const b = best[e.dataset.done]; e.textContent = b != null ? `⭐ Bestwert: ${b}%` : "Noch nicht gespielt"; });
+    const s = scene("#05031a", "#1a0b3d", "#0b0628"); stars(s);
+    lights(s, 0xb9a6ff, 0x1a1030, 1, 0xffffff, 2, [5, 10, 8]);
+    const ids = ["kiss", "dry", "yagni", "solid"], cols = ["#ff3d8b", "#ffb84d", "#3de0ff", "#b06bff"];
+    const heart = mesh(heartGeo(.075), std(0xff3d8b, { emissive: 0xff1d6b, emissiveIntensity: .7, roughness: .3 }));
+    const cam = camel(); cam.scale.setScalar(.85); cam.position.y = -.9; const cg = new THREE.Group(); cg.add(cam); cam.position.x = -.2;
+    const sc = suitcase(); sc.group.scale.setScalar(.6); sc.group.position.y = -.95; const sg = new THREE.Group(); sg.add(sc.group);
+    const T = temple(); T.cols.forEach(c => c.h = c.tH = 1); T.done = true; T.roof.position.y = T.roof.userData.y0;
+    T.group.scale.setScalar(.2); T.group.position.y = -.9; const tg = new THREE.Group(); tg.add(T.group);
+    const holders = [heart, cg, sg, tg].map((o, i) => {
+      const h = new THREE.Group(); h.add(o); h.userData = { go: ids[i], s: 1 }; s.add(h);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.3, .035, 8, 64), glow(cols[i], 3)); ring.rotation.x = Math.PI / 2; ring.position.y = -1;
+      const disc = mesh(new THREE.CylinderGeometry(1.25, 1.35, .15, 48), std(0x1c1440, { metalness: .6, roughness: .3 }), null, 0, -1.08, 0);
+      const base = new THREE.Group(); base.add(ring, disc); s.add(base); h.userData.base = base;
+      const pl = new THREE.PointLight(cols[i], 6, 6); pl.position.set(0, .5, 1.5); h.add(pl);
+      return h;
+    });
+    setWorld({
+      scene: s,
+      update(dt, t) {
+        const portrait = camera.aspect < .9;
+        holders.forEach((h, i) => {
+          const hot = homeHover === i, x = portrait ? (i % 2 - .5) * 3.8 : (i - 1.5) * 4.2, y = portrait ? (i < 2 ? 1.7 : -1.7) : 0;
+          h.userData.s = damp(h.userData.s, hot ? 1.3 : 1, 8, dt);
+          h.position.set(x, y + .4 + Math.sin(t * 1.3 + i) * .15, 0); h.scale.setScalar(h.userData.s);
+          h.rotation.y += dt * (hot ? 2.2 : .45);
+          h.userData.base.position.set(x, y + .4, 0);
+        });
+        cam.userData.legs.forEach((l, i) => l.rotation.z = Math.sin(t * 5 + i * Math.PI / 2 + (i > 1 ? Math.PI : 0)) * .4);
+        sc.lid.rotation.x = -1 - Math.sin(t * 1.5) * .9;
+        tickTemple(T, dt, t);
+        camera.position.set(Math.sin(t * .2) * .6, 1.2, portrait ? 18 : 11 * Math.max(1, 1.9 / camera.aspect)); camera.lookAt(0, .2, 0);
+      },
+      onMove(e) { const hit = pick(e, holders); const g = hit && holders.find(h => h === hit.object || h.getObjectById(hit.object.id)); homeHover = g ? holders.indexOf(g) : -1; canvas.style.cursor = g ? "pointer" : ""; },
+      onClick(e) { const hit = pick(e, holders); const g = hit && holders.find(h => h.getObjectById(hit.object.id)); if (g) go(g.userData.go); },
+    });
+  },
+
+  // ---------- KISS: 3D-Swipe ----------
+  kiss(st) {
+    const s = scene("#14001f", "#3d0a3f", "#1a0526"); s.fog = new THREE.Fog(0x1a0526, 12, 45);
+    lights(s, 0xffb3d9, 0x200018, 1.2, 0xffffff, 1.5, [3, 6, 8]);
+    const hg = heartGeo(.06), hearts = [];
+    for (let i = 0; i < 40; i++) {
+      const h = mesh(hg, std(0xff3d8b, { emissive: 0xff2d7b, emissiveIntensity: Math.random() < .3 ? rand(1.2, 2.2) : rand(.1, .6), roughness: .3 }), s, rand(-16, 16), rand(-9, 9), rand(-28, -7));
+      h.userData = { v: rand(.3, 1.2), r: rand(-1, 1) }; h.scale.setScalar(rand(.5, 1.6)); hearts.push(h);
+    }
+    const rr = new THREE.Shape(); rr.moveTo(-1.41, -2.15); rr.absarc(1.41, -1.91, .24, -Math.PI / 2, 0); rr.absarc(1.41, 1.91, .24, 0, Math.PI / 2); rr.absarc(-1.41, 1.91, .24, Math.PI / 2, Math.PI); rr.absarc(-1.41, -1.91, .24, Math.PI, Math.PI * 1.5);
+    const backGeo = new THREE.ExtrudeGeometry(rr, { depth: .1, bevelEnabled: false, curveSegments: 8 }).translate(0, 0, -.05), faceGeo = new THREE.PlaneGeometry(3.2, 4.2), stampGeo = new THREE.PlaneGeometry(1.4, .55);
+    const backMat = std(0xff3d8b, { emissive: 0xff3d8b, emissiveIntensity: 1.6 });
+    const stamp = (label, col) => canvasTex(512, 200, (x, w, h) => { x.strokeStyle = x.fillStyle = col; x.lineWidth = 14; x.beginPath(); x.roundRect(10, 10, w - 20, h - 20, 26); x.stroke(); x.font = `700 108px ${FONT}`; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(label, w / 2, h / 2 + 6); });
+    const yesTex = stamp("STIMMT", "#16c47a"), noTex = stamp("FALSCH", "#ff3355");
+    const deck = shuffle([...KISS]);
+    let i = 0, score = 0, cur = null, under = null, drag = null, busy = false, shake = 0, camZ = 8;
+
+    function makeCard(k) {
+      const g = new THREE.Group(), c = deck[k];
+      g.add(new THREE.Mesh(backGeo, backMat));
+      const tex = canvasTex(768, 1008, (x, w, h) => {
+        const gr = x.createLinearGradient(0, 0, w, h); gr.addColorStop(0, "#ffffff"); gr.addColorStop(1, "#ffe0ee");
+        x.fillStyle = gr; x.beginPath(); x.roundRect(0, 0, w, h, 56); x.fill();
+        x.fillStyle = "#ff3d8b"; x.font = `700 34px ${FONT}`; x.fillText(`KISS · ${k + 1}/${deck.length}`, 56, 88);
+        x.fillStyle = "#1b1030"; x.font = `600 58px ${FONT}`; x.textAlign = "center"; x.textBaseline = "middle";
+        const lines = wrap(x, c.t, w - 120);
+        lines.forEach((l, j) => x.fillText(l, w / 2, h / 2 + (j - (lines.length - 1) / 2) * 74));
+        x.font = `500 30px ${FONT}`; x.fillStyle = "#b08aa4"; x.fillText("←  falsch          stimmt  →", w / 2, h - 70);
+      });
+      const face = new THREE.Mesh(faceGeo, new THREE.MeshBasicMaterial({ map: tex, transparent: true })); face.position.z = .056; g.add(face);
+      const mk = (tx, x, r) => { const m = new THREE.Mesh(stampGeo, new THREE.MeshBasicMaterial({ map: tx, transparent: true, opacity: 0, depthWrite: false })); m.position.set(x, 1.5, .07); m.rotation.z = r; g.add(m); return m; };
+      g.userData = { x: 0, p: 0, pT: 0, fly: 0, yes: mk(yesTex, -.75, .25), no: mk(noTex, .75, -.25) };
+      s.add(g); return g;
+    }
+    const ui = () => {
+      st.innerHTML = `<div class="swipe"><button class="round n" aria-label="Falsch">✕</button><div class="meta">Karte ${i + 1} / ${deck.length}<br><b>${score}</b> richtig</div><button class="round y" aria-label="Stimmt">♥</button></div>
+        <p class="hint">Karte ziehen, Buttons klicken oder ← → drücken</p>`;
+      $(".n", st).onclick = () => decide(false); $(".y", st).onclick = () => decide(true);
+    };
+    function deal() {
+      if (cur) s.remove(cur);
+      cur = under || makeCard(i); cur.userData.pT = 1; if (!under) cur.userData.p = 1;
+      under = deck[i + 1] ? makeCard(i + 1) : null;
+      ui();
+    }
+    function decide(yes) {
+      if (busy || !cur) return; busy = true; drag = null;
+      cur.userData.fly = yes ? 1 : -1;
+      st.querySelectorAll(".round").forEach(b => b.disabled = true);
+      const c = deck[i], ok = yes === c.ok; i++;
+      if (ok) { score++; burst(s, new THREE.Vector3(yes ? 3.2 : -3.2, .5, 0), "#3dffa0", 24, 5, heartGeo(.012)); } else shake = 1;
+      setTimeout(() => feedback(st, ok, ok ? "✅ Richtig!" : `❌ Leider nein – die Aussage ist ${c.ok ? "richtig" : "falsch"}.`, c.why, () => {
+        busy = false;
+        if (i < deck.length) return deal();
+        s.remove(cur); cur = null; burst(s, new THREE.Vector3(0, .5, 0), "#ff3d8b", 80, 8, heartGeo(.015));
+        finish(st, "kiss", score, deck.length, score > 7 ? "💖" : "💔", score > 7 ? "It's a match! Du liebst einfachen Code." : "Da geht noch was – nochmal swipen?");
+      }), 350);
+    }
+    camera.position.set(0, 0, 8);
+    setWorld({
+      scene: s,
+      update(dt, t) {
+        hearts.forEach(h => { h.position.y += h.userData.v * dt; if (h.position.y > 10) h.position.y = -10; h.rotation.y += h.userData.r * dt; });
+        for (const c of [cur, under]) if (c) {
+          const u = c.userData; u.p = damp(u.p, u.pT, 7, dt);
+          if (u.fly) u.x += u.fly * dt * 18; else if (!(drag && c === cur)) u.x = damp(u.x, 0, 10, dt);
+          c.position.set(u.x, .6 + Math.sin(t * 1.6) * .06 * u.p - (1 - u.p) * .35, -(1 - u.p) * .9);
+          c.scale.setScalar(.9 + .1 * u.p); c.rotation.set(Math.sin(t * 1.1) * .04 * u.p, u.x * .14, -u.x * .07);
+          u.yes.material.opacity = clamp(u.x / 1.2, 0, 1); u.no.material.opacity = clamp(-u.x / 1.2, 0, 1);
+        }
+        shake = damp(shake, 0, 5, dt);
+        camZ = Math.max(8, 3.9 / (.9326 * camera.aspect)); // Karte (3.3 breit) passt immer ins Bild
+        camera.position.set(Math.sin(t * 60) * shake * .15, Math.sin(t * .5) * .1, camZ); camera.lookAt(0, .1, 0);
+      },
+      onDown(e) { if (!busy && cur) { drag = { x0: e.clientX, u0: cur.userData.x }; canvas.style.cursor = "grabbing"; } },
+      onMove(e) { if (drag && cur) cur.userData.x = drag.u0 + (e.clientX - drag.x0) * .9326 * camZ / innerHeight; },
+      onUp() { canvas.style.cursor = ""; if (!drag || !cur) return; const x = cur.userData.x; drag = null; if (Math.abs(x) > 1.3) decide(x > 0); },
+      onKey(e) { if (e.key === "ArrowRight") decide(true); if (e.key === "ArrowLeft") decide(false); },
+    });
+    deal();
+  },
+
+  // ---------- DRY: 3D-Wüste ----------
+  dry(st) {
+    const N = DRY.length, SP = 10, ZO = -(N + 1) * SP, XS = [-4, 0, 4];
+    const dune = (x, z) => {
+      const h = Math.sin(x * .16 + Math.sin(z * .05) * 2) * .8 + Math.sin(z * .12 + x * .05) * .6 + Math.cos((x + z) * .05) * 1.2
+        + Math.max(0, Math.abs(x) - 8) * .16 * (Math.sin(z * .04 + x * .03) * .5 + .7);
+      return h * smoothstep(Math.hypot(x, z - ZO), 7, 18);
+    };
+    const s = scene("#1d1647", "#ff7a59", "#ffc27a"); s.fog = new THREE.Fog(0xf7a06b, 30, 130);
+    const sun = lights(s, 0xffd2a1, 0x8a5a2b, 1.1, 0xffc48a, 2.6, [0, 30, -40]);
+    const geo = new THREE.PlaneGeometry(240, 300, 170, 210).rotateX(-Math.PI / 2).translate(0, 0, -70), p = geo.attributes.position;
+    for (let k = 0; k < p.count; k++) p.setY(k, dune(p.getX(k), p.getZ(k)));
+    geo.computeVertexNormals();
+    mesh(geo, std(0xe9b46e, { roughness: 1, flatShading: true }), s).castShadow = false;
+    const sunM = new THREE.Mesh(new THREE.SphereGeometry(12, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.6, 1.2), fog: false })); sunM.position.set(-30, 12, -230); s.add(sunM);
+    for (let k = 0; k < 70; k++) { const x = rand(8, 70) * (Math.random() < .5 ? -1 : 1), z = rand(40, -200), c = cactus(); c.position.set(x, dune(x, z) - .1, z); c.rotation.y = rand(0, 6); s.add(c); }
+    for (let k = 0; k < 40; k++) { const x = rand(-60, 60), z = rand(40, -200); if (Math.abs(x) < 7) continue; const r = mesh(new THREE.DodecahedronGeometry(rand(.3, 1.2)), std(0x9c6b45, { flatShading: true }), s, x, dune(x, z), z); r.rotation.set(rand(0, 3), rand(0, 3), 0); }
+    // Oase
+    mesh(new THREE.CircleGeometry(9, 40).rotateX(-Math.PI / 2), std(0x5fae3e, { flatShading: true }), s, 0, .02, ZO);
+    mesh(new THREE.CircleGeometry(5, 40).rotateX(-Math.PI / 2), std(0x2fb8ff, { emissive: 0x0b7cc4, emissiveIntensity: .9, metalness: .4, roughness: .08 }), s, 0, .06, ZO);
+    for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2 + rand(-.2, .2), pl = palm(); pl.position.set(Math.cos(a) * rand(6, 8), 0, ZO + Math.sin(a) * rand(6, 8)); s.add(pl); }
+    const oLight = new THREE.PointLight(0x3dd6ff, 30, 25); oLight.position.set(0, 2, ZO); s.add(oLight);
+    // Kamel & Lichtsäulen
+    const cam = camel(); s.add(cam); cam.rotation.y = Math.PI / 2;
+    const pos = new THREE.Vector3(), target = new THREE.Vector3();
+    const orbs = ORB.map(c => {
+      const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.SphereGeometry(.45, 24, 16), glow(c, 3)));
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(.07, .07, 40, 8, 1, true).translate(0, 20, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(2), transparent: true, opacity: .45, blending: THREE.AdditiveBlending, depthWrite: false }));
+      g.add(beam); g.userData = { s: 0, alive: false }; s.add(g); return g;
+    });
+    let step = 0, water = 3, score = 0, first = true, opts = [], walk = 0;
+
+    function ask() {
+      if (water === 0) { burst(s, cam.position.clone().setY(cam.position.y + 1.5), "#e9b46e", 60, 5); return finish(st, "dry", score, N, "🏜️", "Verdurstet! Zu viele Fata Morganas."); }
+      if (step === N) { target.set(0, 0, ZO + 4.5); burst(s, new THREE.Vector3(0, .5, ZO), "#3de0ff", 90, 8); orbs.forEach(o => o.userData.alive = false); return finish(st, "dry", score, N, "🌴", "Oase erreicht! Du bist DRY-Profi."); }
+      const q = DRY[step]; opts = shuffle([...q.a]);
+      orbs.forEach((o, k) => { o.userData.alive = true; o.position.set(XS[k], 0, -(step + 1) * SP); });
+      st.innerHTML = `<div class="stats"><span>🐪 Etappe ${step + 1} / ${N}</span><span class="water">${"💧".repeat(water)}${"🫙".repeat(3 - water)}</span></div>
+        <div class="q">${q.q}</div>${opts.map((a, k) => `<button class="opt" data-k="${k}" style="--c:${ORB[k]}">${a}</button>`).join("")}
+        <p class="hint">Wähle einen Weg – jede Farbe ist eine Lichtsäule in der Wüste.</p>`;
+      st.querySelectorAll(".opt").forEach(b => b.onclick = () => answer(+b.dataset.k));
+    }
+    function answer(k) {
+      const q = DRY[step], ok = opts[k] === q.a[0], o = orbs[k];
+      st.querySelectorAll(".opt").forEach(b => b.disabled = true);
+      if (ok) {
+        score += first; first = true; step++;
+        target.set(o.position.x, 0, o.position.z);
+        orbs.forEach(x => x.userData.alive = false);
+        burst(s, o.position.clone(), ORB[k], 40, 5);
+      } else {
+        water--; first = false; o.userData.alive = false;
+        $(".water", st).textContent = "💧".repeat(water) + "🫙".repeat(3 - water);
+        const tm = std(0x8b5a2b, { transparent: true, opacity: .5 }), lm = std(0x2e9b45, { transparent: true, opacity: .5, emissive: 0x3de0ff, emissiveIntensity: .6 });
+        const m = palm(tm, lm); m.position.set(o.position.x, dune(o.position.x, o.position.z), o.position.z); s.add(m);
+        let life = 2;
+        fx.push((dt, t) => { life -= dt; tm.opacity = lm.opacity = Math.max(0, life * .3); m.scale.set(1 + Math.sin(t * 25) * .1, 1 + Math.sin(t * 17) * .05, 1); if (life > 0) return true; s.remove(m); });
+      }
+      feedback(st, ok, ok ? "🐪 Richtiger Weg – weiter Richtung Oase!" : "🌫️ Fata Morgana! Du verlierst Wasser.", q.why, ask, ok ? "Weiter →" : water ? "Nochmal versuchen" : "Auswertung →");
+    }
+    setWorld({
+      scene: s,
+      update(dt, t) {
+        const d = target.clone().sub(pos); d.y = 0; const dist = d.length();
+        walk = damp(walk, dist > .05 ? 1 : 0, 6, dt);
+        if (dist > .05) { pos.addScaledVector(d.normalize(), Math.min(dist, 4.5 * dt)); cam.rotation.y = damp(cam.rotation.y, Math.atan2(-d.z, d.x), 5, dt); }
+        const y = dune(pos.x, pos.z);
+        cam.position.set(pos.x, y + Math.abs(Math.sin(t * 9)) * .08 * walk, pos.z);
+        cam.userData.legs.forEach((l, k) => l.rotation.z = Math.sin(t * 9 + (k % 2 ? Math.PI : 0) + (k > 1 ? Math.PI / 2 : 0)) * .5 * walk);
+        orbs.forEach((o, k) => { o.userData.s = damp(o.userData.s, o.userData.alive ? 1 : 0, 6, dt); o.scale.setScalar(Math.max(.001, o.userData.s)); o.position.y = dune(o.position.x, o.position.z) + 2.8 + Math.sin(t * 2 + k) * .2; });
+        const f = fit();
+        camera.position.lerp(new THREE.Vector3(pos.x * .5 + 4 * f, y + 4.5 * f, pos.z + 11 * f), 1 - Math.exp(-2 * dt));
+        camera.lookAt(pos.x * .5, y + 1, pos.z - 8);
+        sun.position.set(pos.x - 15, 30, pos.z - 40); sun.target.position.copy(pos);
+      },
+    });
+    camera.position.set(4, 5, 12);
+    ask();
+  },
+
+  // ---------- YAGNI: 3D-Koffer ----------
+  yagni(st) {
+    const s = scene("#081229", "#123a66", "#1d6a8f"); s.fog = new THREE.Fog(0x123a66, 20, 70);
+    lights(s, 0xbfe6ff, 0x0a1630, 1.1, 0xffffff, 2.2, [4, 9, 5]);
+    const rim = new THREE.PointLight(0x3de0ff, 40, 20); rim.position.set(-4, 3, -4); s.add(rim);
+    mesh(new THREE.CylinderGeometry(5, 5.3, .4, 64), std(0x16224a, { metalness: .6, roughness: .3 }), s, 0, -.2, 0);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(5.05, .05, 8, 96), glow("#3de0ff", 3)); ring.rotation.x = Math.PI / 2; s.add(ring);
+    const clouds = [];
+    for (let k = 0; k < 14; k++) {
+      const c = new THREE.Group(), m = std(0xffffff, { roughness: 1, flatShading: true, emissive: 0x335577, emissiveIntensity: .3 });
+      for (let j = 0; j < 5; j++) mesh(new THREE.IcosahedronGeometry(rand(.8, 1.6), 1), m, c, j * 1.1 - 2, rand(-.3, .3), rand(-.4, .4));
+      c.position.set(rand(-35, 35), rand(-2, 10), rand(-40, -15)); c.userData.v = rand(.3, 1); s.add(c); clouds.push(c);
+    }
+    const sc = suitcase(); s.add(sc.group);
+    const shapes = [() => new RoundedBoxGeometry(.6, .35, .5, 3, .08), () => new THREE.CylinderGeometry(.18, .18, .6, 16).rotateZ(Math.PI / 2), () => new THREE.SphereGeometry(.26, 20, 14),
+      () => new THREE.TorusGeometry(.2, .08, 10, 24).rotateX(Math.PI / 2), () => new THREE.ConeGeometry(.24, .45, 14), () => new THREE.BoxGeometry(.4, .4, .4)];
+    const COLS = ["#ffcf3d", "#3de0ff", "#ff5ec4", "#7dff6a", "#ffffff", "#b48cff", "#ff7a3d", "#3dffb0"];
+    let round = 0, score = 0, total = 0, items = [], lidT = -1.9, jam = false, fly = false;
+
+    function play() {
+      if (round >= YAGNI.length) return finish(st, "yagni", score, total, "✈️", score / total > .8 ? "Gute Reise! Du packst wie ein YAGNI-Profi." : "Zu viel (oder zu wenig) Gepäck – nochmal?");
+      items.forEach(it => sc.group.remove(it.obj));
+      lidT = -1.9; jam = fly = false; sc.group.position.y = 0; sc.group.rotation.y = 0;
+      const r = YAGNI[round];
+      items = shuffle([...r.items]).map(([name, need, why], k) => {
+        const obj = mesh(shapes[k % shapes.length](), std(COLS[k], { roughness: .35, emissive: COLS[k], emissiveIntensity: .25 }), sc.group, -1.05 + (k % 4) * .7, 3.5, -.45 + (k / 4 | 0) * .9);
+        obj.scale.setScalar(.001); return { name, need: !!need, why, obj, packed: false, slotY: .32, col: COLS[k] };
+      });
+      st.innerHTML = `<div class="q">${r.title}</div><div>${r.req}</div>
+        <div class="chips">${items.map((it, k) => `<button class="chip" data-k="${k}" style="--c:${it.col}">${it.name}</button>`).join("")}</div>
+        <div class="row"><span class="count"></span><button class="primary close">Koffer schließen 🔒</button></div>`;
+      st.querySelectorAll(".chip").forEach(b => b.onclick = () => toggle(+b.dataset.k));
+      $(".close", st).onclick = close; count();
+    }
+    const count = () => { const c = $(".count", st); if (c) c.textContent = `🧳 ${items.filter(i => i.packed).length} eingepackt`; };
+    function toggle(k) {
+      if (lidT > -1) return;
+      const it = items[k]; it.packed = !it.packed;
+      st.querySelector(`.chip[data-k="${k}"]`).classList.toggle("in", it.packed); count();
+    }
+    function close(e) {
+      e.target.remove();
+      let right = 0, extra = 0, miss = 0;
+      items.forEach((it, k) => {
+        const b = st.querySelector(`.chip[data-k="${k}"]`); b.disabled = true; b.style.opacity = 1;
+        if (it.packed === it.need) { right++; if (it.packed) b.classList.add("ok"); }
+        else if (it.packed) { extra++; b.classList.add("bad"); b.innerHTML += `<small>${it.why}</small>`; }
+        else { miss++; b.classList.add("miss"); b.innerHTML += `<small>Wird gebraucht!</small>`; }
+      });
+      score += right; total += items.length;
+      jam = extra > 0; lidT = jam ? -.45 : 0;
+      const ok = !extra && !miss;
+      setTimeout(() => {
+        if (ok) { fly = true; burst(s, new THREE.Vector3(0, 1, 0), "#3de0ff", 70, 7); }
+        feedback(st, ok, ok ? "✅ Perfekt gepackt – ab in den Urlaub!" : jam ? `🧳💥 Der Koffer geht nicht zu! ${right}/${items.length} richtig` : `${right}/${items.length} richtig entschieden`,
+          ok ? "Nur das Nötige – genau so funktioniert YAGNI." : `${extra ? `🟥 ${extra} ${extra > 1 ? "unnötige Teile" : "unnötiges Teil"} eingepackt. ` : ""}${miss ? `🟨 ${miss} ${miss > 1 ? "benötigte Teile" : "benötigtes Teil"} vergessen.` : ""}`,
+          () => { round++; play(); }, round < YAGNI.length - 1 ? "Nächste Reise →" : "Auswertung →");
+      }, 800);
+    }
+    camera.position.set(0, 5, 7);
+    setWorld({
+      scene: s,
+      update(dt, t) {
+        clouds.forEach(c => { c.position.x += c.userData.v * dt; if (c.position.x > 40) c.position.x = -40; });
+        sc.lid.rotation.x = damp(sc.lid.rotation.x, lidT, 6, dt) + (jam ? Math.sin(t * 40) * .025 : 0);
+        sc.group.position.y = damp(sc.group.position.y, fly ? 2.2 : Math.sin(t * 1.2) * .05, 2, dt);
+        if (fly) sc.group.rotation.y += dt * 3; else if (jam) sc.group.rotation.z = Math.sin(t * 30) * .01;
+        items.forEach(it => {
+          const o = it.obj;
+          o.position.y = damp(o.position.y, it.packed ? it.slotY : 3.5, 5, dt);
+          o.scale.setScalar(damp(o.scale.x, it.packed ? 1 : .001, 7, dt));
+          o.rotation.x = (o.position.y - it.slotY) * .8; o.rotation.y += dt * (o.position.y - it.slotY);
+        });
+        const f = fit();
+        camera.position.set(Math.sin(t * .25) * 1.2, 4.6 * f, 6.4 * f); camera.lookAt(0, -.3 * f, 0);
+      },
+      onMove(e) { canvas.style.cursor = pick(e, items.filter(i => i.packed).map(i => i.obj)) ? "pointer" : ""; },
+      onClick(e) { const hit = pick(e, items.filter(i => i.packed).map(i => i.obj)); if (hit) toggle(items.findIndex(i => i.obj === hit.object)); },
+    });
+    play();
+  },
+
+  // ---------- SOLID: 3D-Tempel ----------
+  solid(st) {
+    const s = scene("#070618", "#2b1a5e", "#140d38"); s.fog = new THREE.Fog(0x140d38, 45, 150); stars(s);
+    lights(s, 0x9f8cff, 0x1a1030, .9, 0xcfd6ff, 2, [-10, 20, 12]);
+    const gold = new THREE.PointLight(0xffc46b, 0, 40); gold.position.set(0, 9, 5); s.add(gold);
+    const moon = new THREE.Mesh(new THREE.SphereGeometry(5, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.1, 1.1, 1.3), fog: false })); moon.position.set(-40, 30, -90); s.add(moon);
+    mesh(new THREE.CylinderGeometry(9, 9, 1, 48), std(0x2c2350, { roughness: .9 }), s, 0, -.5, 0);
+    mesh(new THREE.ConeGeometry(9, 9, 9).rotateX(Math.PI), std(0x3a2d63, { flatShading: true }), s, 0, -5.5, 0);
+    const rocks = [];
+    for (let k = 0; k < 14; k++) {
+      const a = rand(0, Math.PI * 2), r = rand(22, 34);
+      const m = mesh(new THREE.DodecahedronGeometry(rand(.4, 1.4)), std(0x3a2d63, { flatShading: true, emissive: k % 3 ? 0 : 0x6b3dff, emissiveIntensity: 1.5 }), s, Math.cos(a) * r, rand(-4, 6), Math.sin(a) * r);
+      m.userData.y = m.position.y; rocks.push(m);
+    }
+    const T = temple(); s.add(T.group);
+    const sprites = T.cols.map(c => {
+      c.shaft.material.emissive = new THREE.Color(LCOL[c.k]);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(256, 256, (x, w, h) => { x.font = `700 200px ${FONT}`; x.textAlign = "center"; x.textBaseline = "middle"; x.shadowColor = LCOL[c.k]; x.shadowBlur = 30; x.fillStyle = LCOL[c.k]; x.fillText(c.k, w / 2, h / 2 + 10); }), depthWrite: false }));
+      sp.scale.setScalar(1.3); s.add(sp); return sp;
+    });
+    const hits = T.cols.map(c => mesh(new THREE.BoxGeometry(1.7, 6, 1.7), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), s, c.x, 3.5, 0));
+    hits.forEach(h => h.castShadow = h.receiveShadow = false);
+    const deck = shuffle([...SOLID]), prog = { S: 0, O: 0, L: 0, I: 0, D: 0 };
+    let i = 0, score = 0, first = true, busy = false, spin = 0;
+
+    function show() {
+      if (i >= deck.length) {
+        T.done = true; busy = true;
+        setTimeout(() => { burst(s, new THREE.Vector3(0, 7, 0), "#ffc46b", 120, 9); finish(st, "solid", score, deck.length, "🏛️", "Der Tempel steht! Solide Leistung."); }, 1200);
+        st.innerHTML = `<div class="q">🏛️ Alle fünf Säulen stehen – das Dach wird aufgesetzt …</div>`; return;
+      }
+      busy = false;
+      st.innerHTML = `<div class="stats"><span>Szenario ${i + 1} / ${deck.length}</span><span>⭐ ${score}</span></div>
+        <div class="q">${fmt(deck[i][1])}</div><p class="hint" style="text-align:left">Welches Prinzip ist verletzt bzw. gefragt? Tippe auf eine Säule oder einen Buchstaben.</p>
+        <div class="letters">${LET.map(k => `<button data-k="${k}" style="--c:${LCOL[k]}"><b>${k}</b><small>${SOLID_INFO[k][0]}</small></button>`).join("")}</div>`;
+      st.querySelectorAll(".letters button").forEach(b => b.onclick = () => answer(b.dataset.k));
+    }
+    function answer(k) {
+      if (busy) return; busy = true;
+      const [right] = deck[i], ok = k === right, col = T.cols[LET.indexOf(k)];
+      st.querySelectorAll(".letters button").forEach(b => b.disabled = true);
+      if (ok) {
+        score += first; first = true; i++; prog[k]++;
+        col.tH = prog[k] / 2; col.flash = 2.5;
+        burst(s, new THREE.Vector3(col.x, 1.3 + 4 * col.tH, 0), LCOL[k], 35, 5);
+        gold.intensity = (i / deck.length) * 60;
+      } else { first = false; col.shake = 1; col.shaft.material.emissive.set("#ff2244"); col.flash = 2; setTimeout(() => col.shaft.material.emissive.set(LCOL[col.k]), 900); }
+      const [name, desc] = SOLID_INFO[right];
+      feedback(st, ok, ok ? `✅ Richtig – ${right}: ${name}` : `❌ Nicht ${k}. Diese Säule wackelt …`,
+        ok ? desc : "Tipp: Worum geht's genau – Verantwortung, Erweiterbarkeit, Vererbung, Interface-Größe oder Abhängigkeiten?",
+        ok ? show : () => { busy = false; st.querySelectorAll(".letters button").forEach(b => b.disabled = false); }, ok ? "Weiter →" : "Nochmal");
+    }
+    setWorld({
+      scene: s,
+      update(dt, t) {
+        tickTemple(T, dt, t);
+        T.cols.forEach((c, k) => { // fertig: Buchstaben wandern als Inschrift vor den Architrav
+          const sp = sprites[k], f = 1 - Math.exp(-3 * dt);
+          sp.position.lerp(T.done ? new THREE.Vector3(c.x, T.roof.position.y, 1.05) : new THREE.Vector3(c.x, c.cap.position.y + .9 + Math.sin(t * 2 + k) * .1, 0), f);
+          sp.scale.setScalar(damp(sp.scale.x, T.done ? .6 : 1.3, 3, dt)); sprites[k].material.color.setScalar(c.h > .95 ? 2.2 : 1); });
+        rocks.forEach((r, k) => { r.position.y = r.userData.y + Math.sin(t * .8 + k) * .4; r.rotation.y += dt * .3; });
+        if (T.done) spin += dt * .15; // ab Fertigstellung langsam weiterdrehen (ohne Sprung)
+        const a = Math.sin(t * .15) * .55 + spin, R = 17 * fit() + (T.done ? 3 : 0);
+        camera.position.set(Math.sin(a) * R, 5 + (fit() - 1) * 4, Math.cos(a) * R); camera.lookAt(0, 1.2, 0);
+      },
+      onMove(e) { canvas.style.cursor = !busy && pick(e, hits) ? "pointer" : ""; },
+      onClick(e) { const h = pick(e, hits); if (h) answer(LET[hits.indexOf(h.object)]); },
+      onKey(e) { const k = e.key.toUpperCase(); if (LET.includes(k)) answer(k); },
+    });
+    show();
+  },
+};
+
+$("#boot").remove();
+go(games[location.hash.slice(1)] ? location.hash.slice(1) : "home");
+</script>
+</body>
+</html>
